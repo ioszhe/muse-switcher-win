@@ -1,0 +1,18 @@
+# Local account data, WebView2 profiles, logs (NEVER commit!)
+data/
+**/data/
+accounts.json
+config.json
+profiles/
+*.log
+
+# Build/archive artifacts
+*.zip
+*.exe
+*.dll
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
