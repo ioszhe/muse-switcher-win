@@ -6,7 +6,7 @@
 
 轻量级 Windows **Muse 多账号隔离管理与秒切工具**
 
-基于 **.NET 8 + WebView2 独立 Profile 隔离** 构建，开箱即用，无需额外安装 .NET 运行时。
+基于 **.NET 8 (WPF) + Microsoft Edge WebView2 独立 Profile 隔离** 构建，参照 macOS 版 `v2.0.1` 源码完整复刻。
 
 </div>
 
@@ -14,59 +14,106 @@
 
 ## 📥 下载
 
-前往本仓库 **[Releases](https://github.com/ioszhe/muse-switcher-win/releases)** 页面下载最新的 `muse-switcher-win-x64.zip`，解压后即可使用。
+前往本仓库 **[Releases](https://github.com/ioszhe/muse-switcher-win/releases)** 页面下载构建好的 `muse-switcher-win-x64.zip`，解压后双击 **`启动.bat`** 或直接运行 **`上号器2.0.exe`** 即可使用。
 
-> 源码暂未单独整理，本仓库当前提供干净的 **Windows x64 自包含分发版**（已剔除所有账号数据、Cookie 及 WebView2 缓存）。
-
----
-
-## 🚀 快速开始
-
-1. 解压 `muse-switcher-win-x64.zip` 到任意目录
-2. 双击 **`启动.bat`**，或直接运行 **`上号器2.0.exe`**
-3. 将账号按格式粘贴到导入框并导入
-4. 选中账号，点击打开浏览器即可进入独立隔离环境登录
+> 每次推送到 `main` 分支都会通过 GitHub Actions (`windows-latest`) 自动编译并生成 `win-x64` 自包含构建产物。
 
 ---
 
-## ✨ 核心特性
+## ✨ 功能特性（对齐 macOS v2.0.1）
 
-- **独立 Profile Cookie 隔离**  
-  为每个账号在 `data\profiles\<安全化的邮箱名>\` 下建立独立的 WebView2 `userDataFolder`，Cookie、`localStorage`、缓存全部隔离，切号不串号。
-- **开箱即用（.NET 8 自包含）**  
-  内置完整运行时，无需另行安装 .NET。
-- **保活淘汰策略（`KeepAlive`）**  
-  支持按最近使用时间自动淘汰超出数量限制的后台会话，兼顾秒切体验与内存占用：
-  - `1`：只保留当前号（最省内存，切号重开约 1–3 秒）
-  - `3`：保留最近使用的 3 个号（默认，秒切）
-  - `0`：全部常开（内存占用较高）
+- **多账号 WebView2 独立隔离会话**
+  - 每个账号拥有独立的 WebView2 `userDataFolder`（`data\profiles\<安全邮箱>\`）与独立的 `data\runtime_cookies\<安全邮箱>.txt`，运行态 Cookie 不回写原始导入文件。
+  - 保活会话采用 `Visibility` 切换，**秒切不刷新**；支持 `KeepAlive` 策略（`0` 不限 / `1` 仅当前 / `N` 最近 N 个）。
+- **内置页工具栏 & 独立隔离弹窗**
+  - 实时显示当前页面 URL，支持后退、前进、输入地址前往、复制链接、刷新、导出 Cookie、释放此页。
+  - `target="_blank"` / `window.open()`（如 Meta 账户中心）在**独立隔离弹窗窗口**打开，共享当前账号的 `CoreWebView2Environment`（Cookie 与 `window.opener`），不刷新主页面。
+- **高保真 Cookie 注入与 Meta SSO 补注**
+  - 保留域名 Cookie 前导点（如 `.muse.ai`、`.meta.com`），正确处理 `__Host-` 前缀、`HttpOnly`、`Secure`、`SameSite`。
+  - 若已有 `muse.ai` 登录态但缺失 `meta.com` 的 `fs` 登录态，自动成对补注 `meta.com` SSO Cookie。
+- **设备 ID 保护与「清空重登」**
+  - 仅在 `muse.ai` 域名下读写 `data\webdata\<账号>\localStorage.json`（保留 `hatch:debug:device-id`）。
+  - 「清空重登」带二次确认，仅清理会话 Cookie 与缓存，保留 `localStorage.json` 及设备凭证 Cookie（`datr`、`hatch_native_auth_device`、`__Host-hatch_one_tap`、`ig_did`），然后从原始 Cookie 文件重新注入并打开。
+- **订阅额度查询与缓存**
+  - 内置纯 C# `HttpClient` 请求 Muse Next.js Server Action（仅发送 `muse.ai` Cookie，支持 HTTP 409 自动发现新 Action ID），支持单号刷新与 4 并发批量刷新，缓存于 `data\quotas.json`。
+- **账号库管理**
+  - 搜索过滤、自定义备注名、拖拽排序、右键菜单、空白隔离页、Cookie 文件导出。
+
+> **说明**：macOS 版中的 `ego lite` 磁盘 Cookie 解密依赖 macOS Keychain（`ego safe storage`），Windows 端使用原生 **Cookie txt 导入/导出 + WebView2 隔离会话** 作为主流程。
+
+---
+
+## 📁 目录结构
+
+```text
+muse-switcher-win/
+├── .github/workflows/
+│   └── build-win.yml          # Windows x64 自动编译工作流
+├── assets/
+│   ├── AppIcon.png            # 1024×1024 应用图标源文件
+│   └── AppIcon.ico            # 多尺寸 Windows 图标包
+├── src/MuseSwitcher.Win/
+│   ├── MuseSwitcher.Win.csproj
+│   ├── App.xaml / .cs         # 全局浅色毛玻璃风格样式
+│   ├── MainWindow.xaml / .cs  # 三栏主界面（账号列表 / WebView2 / 账号信息栏）
+│   ├── PopupWindow.xaml / .cs # 共享隔离环境的独立弹窗窗口
+│   ├── IsolatedSession.cs     # 单账号 WebView2 会话与 Cookie / localStorage 持久化
+│   ├── SessionPool.cs         # 保活会话池与「清空重登」标记
+│   ├── StoreService.cs        # 账号库、配置、Cookie 解析与设备 ID 保留
+│   ├── QuotaService.cs        # Muse 订阅额度并发查询与缓存
+│   ├── AppPaths.cs            # data\ 目录与日志路径管理
+│   └── Models.cs              # Account / AppConfig / QuotaInfo / CookieItem
+├── MuseSwitcher.Win.sln
+├── 启动.bat
+├── README_分发说明.md
+├── .gitignore
+└── README.md
+```
 
 ---
 
 ## 📝 账号导入格式
 
-支持以下格式（每行一条）：
+每行一条记录，支持以下 4 种格式：
 
-1. **邮箱 + 取码链接**：
+1. **纯 Cookie 文件路径**（Windows 或类 Unix 路径均可）：
+   ```text
+   C:\cookies\user@example.com.txt
+   ```
+2. **邮箱 + Cookie 文件路径**：
+   ```text
+   user@example.com----C:\cookies\cookie.txt
+   ```
+3. **邮箱 + 取码链接**：
    ```text
    user@example.com----https://example.com/code-link
    ```
-2. **邮箱 + OAuth 凭据**：
+4. **邮箱 + OAuth 凭据**：
    ```text
    user@example.com----password----client_id----refresh_token
    ```
 
 ---
 
-## 💻 系统要求
+## 🔨 本地编译（Windows）
 
+需要 **.NET 8 SDK**（Windows 10 / 11）：
+
+```powershell
+dotnet publish src/MuseSwitcher.Win/MuseSwitcher.Win.csproj `
+  -c Release `
+  -r win-x64 `
+  --self-contained true `
+  -o publish
+```
+
+运行环境要求：
 - **Windows 10 / 11 (x64)**
-- 无需安装 .NET（已自包含运行时）
-- 需要 **Microsoft Edge WebView2 Runtime**（Windows 10 1803+ 与 Windows 11 已自带；早期版本若缺失可从微软官网安装一次）
+- **Microsoft Edge WebView2 Runtime**（Win10 1803+ 与 Win11 自带）
 
 ---
 
-## 📁 本地数据目录与隐私安全
+## 🔒 本地数据与隐私安全
 
 首次启动会在 `上号器2.0.exe` 同级目录自动创建 `data\`：
 
@@ -74,10 +121,13 @@
 data\
 ├── accounts.json         # 账号库
 ├── config.json           # 配置（含 KeepAlive）
-└── profiles\<邮箱>\      # 每个账号独立的 WebView2 配置目录
+├── quotas.json           # 额度缓存
+├── runtime_cookies\      # 运行态 Cookie 副本（不回写源文件）
+├── webdata\<账号>\       # muse.ai localStorage.json（含设备 ID）
+└── profiles\<账号>\      # 每个账号独立的 WebView2 userDataFolder
 ```
 
-> **安全提醒**：`data\profiles\` 中包含各账号的真实登录态，请勿将包含个人 `data\` 的目录打包分享或上传至公开仓库。
+`data\` 已通过 `.gitignore` 严格排除，请勿将包含个人登录态的数据目录分享或提交至仓库。
 
 ---
 

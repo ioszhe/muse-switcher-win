@@ -3,8 +3,20 @@ data/
 **/data/
 accounts.json
 config.json
+quotas.json
+runtime_cookies/
+webdata/
 profiles/
+cookies/
 *.log
+
+# .NET build artifacts
+bin/
+obj/
+publish/
+*.user
+*.suo
+*.cache
 
 # Build/archive artifacts
 *.zip

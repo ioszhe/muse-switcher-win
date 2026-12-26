@@ -1,0 +1,39 @@
+name: Build Windows App
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore & Publish (win-x64 self-contained)
+        run: |
+          dotnet publish src/MuseSwitcher.Win/MuseSwitcher.Win.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -o publish
+
+      - name: Copy launcher files
+        run: |
+          Copy-Item "启动.bat" "publish\" -Force
+          Copy-Item "README_分发说明.md" "publish\" -Force
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: muse-switcher-win-x64
+          path: publish/
