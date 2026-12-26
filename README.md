@@ -39,6 +39,8 @@
 - **账号库管理**
   - 搜索过滤、自定义备注名、拖拽排序、右键菜单、空白隔离页、Cookie 文件导出。
 
+> **数据目录与隐私说明**：所有账号、Cookie、WebView2 Profile 及额度缓存默认遵循 Windows 规范保存在 `%LOCALAPPDATA%\MuseSwitcher\data\`（可通过 `MUSE_DATA_DIR` 覆盖）。若检测到新目录为空且旧版 `.exe` 同级 `data\` 存在，首次启动时会自动复制迁移且保留旧目录备份。
+
 > **说明**：macOS 版中的 `ego lite` 磁盘 Cookie 解密依赖 macOS Keychain（`ego safe storage`），Windows 端使用原生 **Cookie txt 导入/导出 + WebView2 隔离会话** 作为主流程。
 
 ---

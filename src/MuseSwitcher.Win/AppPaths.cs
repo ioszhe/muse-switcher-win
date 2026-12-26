@@ -4,21 +4,108 @@ using System.Text;
 namespace MuseSwitcher.Win;
 
 /// <summary>
-/// 应用数据目录（与 .exe 同级的 data\，所有账号、Cookie、WebView2 Profile 均保存在本地且不回写源文件）。
+/// 应用数据目录（遵循 Windows 规范：%LOCALAPPDATA%\MuseSwitcher\data\，支持 MUSE_DATA_DIR 覆盖）。
+/// 若新目录尚无数据且旧版 .exe 同级 data\ 存在，会自动执行一次性复制迁移（保留旧目录备份）。
 /// </summary>
 public static class AppPaths
 {
+    private static bool _migrationChecked;
+    private static readonly object MigrationLock = new();
+
+    private static string LegacyDataDir => Path.Combine(AppContext.BaseDirectory, "data");
+
     public static string DataDir
     {
         get
         {
             var env = Environment.GetEnvironmentVariable("MUSE_DATA_DIR");
-            if (!string.IsNullOrWhiteSpace(env))
+            var isEnvOverride = !string.IsNullOrWhiteSpace(env);
+            string target;
+            if (isEnvOverride)
             {
-                return env;
+                target = env!;
             }
-            var baseDir = AppContext.BaseDirectory;
-            return Path.Combine(baseDir, "data");
+            else
+            {
+                var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (string.IsNullOrWhiteSpace(localAppData))
+                {
+                    target = LegacyDataDir;
+                }
+                else
+                {
+                    target = Path.Combine(localAppData, "MuseSwitcher", "data");
+                }
+            }
+
+            if (!isEnvOverride && !_migrationChecked)
+            {
+                lock (MigrationLock)
+                {
+                    if (!_migrationChecked)
+                    {
+                        _migrationChecked = true;
+                        MigrateLegacyIfNeeded(LegacyDataDir, target);
+                    }
+                }
+            }
+            return target;
+        }
+    }
+
+    private static void MigrateLegacyIfNeeded(string legacyDir, string targetDir)
+    {
+        try
+        {
+            var legacyFull = Path.GetFullPath(legacyDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var targetFull = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(legacyFull, targetFull, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            var targetAccounts = Path.Combine(targetFull, "accounts.json");
+            var legacyAccounts = Path.Combine(legacyFull, "accounts.json");
+            if (File.Exists(targetAccounts) || !File.Exists(legacyAccounts))
+            {
+                return;
+            }
+            Directory.CreateDirectory(targetFull);
+            CopyDirectoryRecursive(legacyFull, targetFull);
+
+            // 重写 accounts.json 中指向旧 data\ 目录的 secret 路径
+            var oldPrefix = legacyFull + Path.DirectorySeparatorChar;
+            var newPrefix = targetFull + Path.DirectorySeparatorChar;
+            var raw = File.ReadAllText(targetAccounts, Encoding.UTF8);
+            var updated = raw.Replace(
+                oldPrefix.Replace("\\", "\\\\"),
+                newPrefix.Replace("\\", "\\\\"),
+                StringComparison.OrdinalIgnoreCase);
+            if (!string.Equals(raw, updated, StringComparison.Ordinal))
+            {
+                File.WriteAllText(targetAccounts, updated, new UTF8Encoding(false));
+            }
+        }
+        catch
+        {
+            // Ignore migration errors; app will start cleanly with target directory
+        }
+    }
+
+    private static void CopyDirectoryRecursive(string sourceDir, string destinationDir)
+    {
+        Directory.CreateDirectory(destinationDir);
+        foreach (var file in Directory.GetFiles(sourceDir))
+        {
+            var destFile = Path.Combine(destinationDir, Path.GetFileName(file));
+            if (!File.Exists(destFile))
+            {
+                File.Copy(file, destFile, overwrite: false);
+            }
+        }
+        foreach (var dir in Directory.GetDirectories(sourceDir))
+        {
+            var destSub = Path.Combine(destinationDir, Path.GetFileName(dir));
+            CopyDirectoryRecursive(dir, destSub);
         }
     }
 
