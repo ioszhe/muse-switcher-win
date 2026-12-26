@@ -176,6 +176,7 @@ public sealed class IsolatedSession : INotifyPropertyChanged, IDisposable
         };
 
         core.NewWindowRequested += Core_NewWindowRequested;
+        core.DownloadStarting += HandleDownloadStarting;
 
         // 仅在 muse.ai 域名下恢复保存的 localStorage（保留 hatch:debug:device-id）
         if (!IsBlank)
@@ -247,6 +248,7 @@ public sealed class IsolatedSession : INotifyPropertyChanged, IDisposable
             if (core != null)
             {
                 core.NewWindowRequested += Core_NewWindowRequested;
+                core.DownloadStarting += HandleDownloadStarting;
                 e.NewWindow = core;
             }
             AppPaths.Log($"{Email}: open popup {e.Uri}");
@@ -258,6 +260,46 @@ public sealed class IsolatedSession : INotifyPropertyChanged, IDisposable
         finally
         {
             deferral.Complete();
+        }
+    }
+
+    public void HandleDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+    {
+        try
+        {
+            var op = e.DownloadOperation;
+            var rawPath = e.ResultFilePath;
+            var fileName = string.IsNullOrWhiteSpace(rawPath) ? "文件" : Path.GetFileName(rawPath);
+            AppPaths.Log($"{Email}: download starting {fileName} ({op.Uri})");
+            _dispatcher.InvokeAsync(() => OnStatus?.Invoke($"准备下载: {fileName}"));
+
+            op.StateChanged += (_, _) =>
+            {
+                var currentName = string.IsNullOrWhiteSpace(op.ResultFilePath) ? fileName : Path.GetFileName(op.ResultFilePath);
+                if (op.State == CoreWebView2DownloadState.Completed)
+                {
+                    AppPaths.Log($"{Email}: download completed {currentName}");
+                    _dispatcher.InvokeAsync(() => OnStatus?.Invoke($"已保存: {currentName}"));
+                }
+                else if (op.State == CoreWebView2DownloadState.Interrupted)
+                {
+                    var reason = op.InterruptReason;
+                    if (reason == CoreWebView2DownloadInterruptReason.UserCanceled)
+                    {
+                        AppPaths.Log($"{Email}: download canceled {currentName}");
+                        _dispatcher.InvokeAsync(() => OnStatus?.Invoke($"已取消保存: {currentName}"));
+                    }
+                    else
+                    {
+                        AppPaths.Log($"{Email}: download interrupted {currentName}: {reason}");
+                        _dispatcher.InvokeAsync(() => OnStatus?.Invoke($"下载失败: {currentName} ({reason})"));
+                    }
+                }
+            };
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log($"{Email}: download hook error: {ex.Message}");
         }
     }
 

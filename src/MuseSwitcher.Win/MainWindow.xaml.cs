@@ -393,6 +393,7 @@ public partial class MainWindow : Window
             };
 
             session.OnError = err => SetStatus($"打开失败: {err}");
+            session.OnStatus = msg => SetStatus(msg);
 
             BrowserHostGrid.Children.Add(session.WebView);
             _activeSessionKey = acc.Email;
