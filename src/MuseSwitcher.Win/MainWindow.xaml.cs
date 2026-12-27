@@ -44,7 +44,10 @@ public sealed class AccountRowVm : INotifyPropertyChanged
         ? new SolidColorBrush(Color.FromArgb(0xCC, 0x00, 0x6B, 0xE0))
         : new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80));
 
-    public string QuotaText => Quota?.Text ?? "";
+    public string QuotaText => Quota?.ListDisplayText ?? "";
+    public string? QuotaTooltip => Quota == null
+        ? null
+        : (string.IsNullOrWhiteSpace(Quota.Extra) ? Quota.Text : $"{Quota.Text} · {Quota.Extra}");
 
     public Brush QuotaBrush
     {
@@ -137,6 +140,22 @@ public partial class MainWindow : Window
         UpdateCenterPanel();
         UpdateSidebar();
         SetStatus("就绪");
+    }
+
+    private void RefreshAccountStatus()
+    {
+        _accounts = StoreService.LoadAccounts();
+        _config = StoreService.LoadConfig();
+        KaBox.Text = _config.KeepAlive.ToString();
+
+        if (_selectedEmail == null || !_accounts.Any(a => a.Email == _selectedEmail))
+        {
+            _selectedEmail = _accounts.FirstOrDefault()?.Email;
+        }
+        UpdateHeaderAndRows();
+        UpdateCenterPanel();
+        UpdateSidebar();
+        SetStatus("已刷新账号状态");
     }
 
     private Account? SelectedAccount =>
@@ -624,7 +643,7 @@ public partial class MainWindow : Window
 
     // ---------- 事件处理 ----------
     private void ToggleSidebarBtn_Click(object sender, RoutedEventArgs e) => SetSidebarVisible(!_sidebarVisible);
-    private void RefreshBtn_Click(object sender, RoutedEventArgs e) => LoadAll();
+    private void RefreshBtn_Click(object sender, RoutedEventArgs e) => RefreshAccountStatus();
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateHeaderAndRows();
 
     private void KaMinusBtn_Click(object sender, RoutedEventArgs e) => SetKeepAlive(_config.KeepAlive - 1);

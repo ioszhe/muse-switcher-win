@@ -135,6 +135,48 @@ public sealed class QuotaInfo
     [JsonPropertyName("error")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Error { get; set; }
+
+    [JsonIgnore]
+    public string? RemainingTokensLabel
+    {
+        get
+        {
+            var raw = (Extra ?? "").Trim();
+            if (string.IsNullOrEmpty(raw)) return null;
+            var m = System.Text.RegularExpressions.Regex.Match(
+                raw, @"\(([\d.,]+\s*[KMBT]?)\s*tokens?\s*left\)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                var num = m.Groups[1].Value.Replace(" ", "");
+                return $"剩{num} tokens";
+            }
+            var m2 = System.Text.RegularExpressions.Regex.Match(
+                raw, @"\(([^)]*left[^)]*)\)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m2.Success)
+            {
+                var inner = m2.Groups[1].Value.Trim();
+                if (!string.IsNullOrEmpty(inner)) return inner;
+            }
+            return null;
+        }
+    }
+
+    [JsonIgnore]
+    public string ListDisplayText
+    {
+        get
+        {
+            var baseText = (Text ?? "").Trim();
+            var rem = RemainingTokensLabel;
+            if (!string.IsNullOrEmpty(rem))
+            {
+                return string.IsNullOrEmpty(baseText) ? rem : $"{baseText} · {rem}";
+            }
+            return baseText;
+        }
+    }
 }
 
 public sealed class CookieItem

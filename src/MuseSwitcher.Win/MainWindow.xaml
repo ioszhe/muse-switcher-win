@@ -83,7 +83,7 @@
                             </Border>
                         </StackPanel>
                         <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="刷新" Height="24"
-                                Click="RefreshBtn_Click" ToolTip="刷新账号列表与额度缓存" Style="{StaticResource SubtleTextButton}"/>
+                                Click="RefreshBtn_Click" ToolTip="刷新账号状态" Style="{StaticResource SubtleTextButton}"/>
                     </DockPanel>
 
                     <TextBox Grid.Row="1" x:Name="SearchBox" Height="28" Margin="0,0,0,8"
@@ -161,7 +161,8 @@
                                                         <TextBlock Text="{Binding OpenStatusText}" FontSize="10" Foreground="{Binding OpenStatusBrush}"/>
                                                         <TextBlock Text="{Binding QuotaText}" FontSize="9.5" FontWeight="Medium"
                                                                    Foreground="{Binding QuotaBrush}" HorizontalAlignment="Right"
-                                                                   DockPanel.Dock="Right" TextTrimming="CharacterEllipsis"/>
+                                                                   DockPanel.Dock="Right" Margin="6,0,0,0" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding QuotaTooltip}"/>
                                                     </DockPanel>
                                                 </StackPanel>
                                             </Grid>
