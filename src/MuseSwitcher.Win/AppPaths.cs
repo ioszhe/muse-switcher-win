@@ -153,6 +153,20 @@ public static class AppPaths
     public static string RuntimeCookiePath(string email)
         => Path.Combine(RuntimeCookieDir, SafeKey(email) + ".txt");
 
+    /// <summary>
+    /// 原始导出/转换 cookie 文件路径（与 Mac 版一致，保留 @._-）。
+    /// </summary>
+    public static string SourceCookiePath(string email)
+    {
+        var sb = new StringBuilder(email.Length);
+        foreach (var ch in email)
+        {
+            sb.Append((char.IsLetterOrDigit(ch) || ch == '@' || ch == '.' || ch == '_' || ch == '-') ? ch : '_');
+        }
+        var key = sb.ToString().TrimEnd('.');
+        return Path.Combine(CookiesDir, (string.IsNullOrEmpty(key) ? "account" : key) + ".txt");
+    }
+
     public static string? EnsureRuntimeCookie(string email, string? sourcePath)
     {
         var dest = RuntimeCookiePath(email);

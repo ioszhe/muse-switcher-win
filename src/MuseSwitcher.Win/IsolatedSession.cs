@@ -108,7 +108,7 @@ public sealed class IsolatedSession : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public async Task InitializeAndStartAsync()
+    public async Task InitializeAndStartAsync(string? initialUrl = null)
     {
         if (_disposed || _initialized) return;
         Directory.CreateDirectory(UserDataFolder);
@@ -218,7 +218,16 @@ public sealed class IsolatedSession : INotifyPropertyChanged, IDisposable
         if (!IsBlank)
         {
             await PrepareCookiesAsync();
-            LoadMuse();
+            if (!string.IsNullOrWhiteSpace(initialUrl) &&
+                (initialUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                 initialUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (!Navigate(initialUrl)) LoadMuse();
+            }
+            else
+            {
+                LoadMuse();
+            }
         }
     }
 
@@ -463,6 +472,29 @@ public sealed class IsolatedSession : INotifyPropertyChanged, IDisposable
         catch (Exception ex)
         {
             AppPaths.Log($"{Email}: auto-persist cookies error: {ex.Message}");
+        }
+    }
+
+    public async Task<string?> CaptureLocalStorageIfMuseAsync()
+    {
+        if (_disposed || WebView.CoreWebView2 == null) return null;
+        try
+        {
+            var source = WebView.CoreWebView2.Source;
+            if (!Uri.TryCreate(source, UriKind.Absolute, out var uri) ||
+                !uri.Host.Contains("muse.ai", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+            var rawResult = await WebView.CoreWebView2.ExecuteScriptAsync(
+                "JSON.stringify(Object.fromEntries(Object.entries(localStorage)))");
+            var json = JsonSerializer.Deserialize<string>(rawResult);
+            return (!string.IsNullOrWhiteSpace(json) && json != "{}") ? json : null;
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log($"{Email}: capture localStorage error: {ex.Message}");
+            return null;
         }
     }
 

@@ -201,7 +201,8 @@ public partial class MainWindow : Window
             EmptyStatePanel.Visibility = Visibility.Collapsed;
 
             SessionTitleText.Text = active.AccountLabel;
-            ToolbarExportBtn.Visibility = active.IsBlank ? Visibility.Collapsed : Visibility.Visible;
+            ToolbarPromoteBtn.Visibility = active.IsBlank ? Visibility.Visible : Visibility.Collapsed;
+            ToolbarExportBtn.Visibility = Visibility.Visible;
             NavBackBtn.IsEnabled = active.CanGoBack;
             NavForwardBtn.IsEnabled = active.CanGoForward;
             if (!_editingAddress)
@@ -245,9 +246,13 @@ public partial class MainWindow : Window
         SidebarEmailBox.Text = acc.Type == "blank" ? "空白页（无邮箱）" : acc.Email;
 
         var isCookie = acc.Type == "cookie";
+        var isBlank = acc.Type == "blank";
+        var hasLiveBlank = isBlank && _pool.Get(acc.Email) != null;
         RefreshQuotaBtn.Visibility = isCookie ? Visibility.Visible : Visibility.Collapsed;
         ResetReloginBtn.Visibility = isCookie ? Visibility.Visible : Visibility.Collapsed;
-        SidebarExportBtn.Visibility = isCookie ? Visibility.Visible : Visibility.Collapsed;
+        ChangeEmailBtn.Visibility = isBlank ? Visibility.Collapsed : Visibility.Visible;
+        SidebarPromoteBtn.Visibility = isBlank ? Visibility.Visible : Visibility.Collapsed;
+        SidebarExportBtn.Visibility = (isCookie || hasLiveBlank) ? Visibility.Visible : Visibility.Collapsed;
 
         // 额度显示
         if (_quotas.TryGetValue(acc.Email, out var q))
@@ -339,7 +344,7 @@ public partial class MainWindow : Window
         return h > 0 ? $"还有 {h} 小时 {m} 分过期" : $"还有 {Math.Max(m, 1)} 分过期";
     }
 
-    private async Task OpenAccountAsync(string email)
+    private async Task OpenAccountAsync(string email, string? initialUrl = null)
     {
         if (_busy) return;
         var acc = _accounts.FirstOrDefault(a => a.Email == email);
@@ -422,7 +427,7 @@ public partial class MainWindow : Window
             UpdateCenterPanel();
             UpdateSidebar();
 
-            await session.InitializeAndStartAsync();
+            await session.InitializeAndStartAsync(initialUrl);
             if (isBlank)
             {
                 SetStatus($"已打开空白隔离页: {acc.DisplayName}");
@@ -551,10 +556,15 @@ public partial class MainWindow : Window
         {
             cookies = await session.ExportCookiesAsync();
         }
-        else
+        else if (acc.Type == "cookie")
         {
             var rtPath = AppPaths.EnsureRuntimeCookie(acc.Email, acc.Secret) ?? acc.Secret;
             cookies = StoreService.LoadCookies(rtPath);
+        }
+        else
+        {
+            SetStatus("请先打开该空白隔离页再导出 Cookie");
+            return;
         }
 
         var dlg = new SaveFileDialog
@@ -797,9 +807,28 @@ public partial class MainWindow : Window
         if (sender is ContextMenu cm)
         {
             _ctxEmail = (cm.PlacementTarget as FrameworkElement)?.Tag as string ?? cm.Tag as string;
+            var acc = _ctxEmail == null ? null : _accounts.FirstOrDefault(a => a.Email == _ctxEmail);
+            var isCookie = acc?.Type == "cookie";
+            var isBlank = acc?.Type == "blank";
+            var hasLiveBlank = isBlank == true && _ctxEmail != null && _pool.Get(_ctxEmail) != null;
+            foreach (var obj in cm.Items)
+            {
+                if (obj is MenuItem mi && mi.Tag is string tag)
+                {
+                    mi.Visibility = tag switch
+                    {
+                        "cookie" => isCookie == true ? Visibility.Visible : Visibility.Collapsed,
+                        "promote" => isBlank == true ? Visibility.Visible : Visibility.Collapsed,
+                        "nonblank" => isBlank == false ? Visibility.Visible : Visibility.Collapsed,
+                        "export" => (isCookie == true || hasLiveBlank) ? Visibility.Visible : Visibility.Collapsed,
+                        _ => Visibility.Visible
+                    };
+                }
+            }
         }
     }
     private void CtxOpen_Click(object sender, RoutedEventArgs e) { if (_ctxEmail != null) _ = OpenAccountAsync(_ctxEmail); }
+    private void CtxPromote_Click(object sender, RoutedEventArgs e) { if (_ctxEmail != null) ShowPromoteBlankDialog(_ctxEmail); }
     private void CtxReset_Click(object sender, RoutedEventArgs e) { if (_ctxEmail != null) ConfirmResetAndRelogin(_ctxEmail); }
     private void CtxQuota_Click(object sender, RoutedEventArgs e) { if (_ctxEmail != null) _ = RefreshSingleQuotaAsync(_ctxEmail); }
     private void CtxExport_Click(object sender, RoutedEventArgs e) { if (_ctxEmail != null) _ = ExportCookieFileAsync(_ctxEmail); }
@@ -812,6 +841,7 @@ public partial class MainWindow : Window
         UpdateSidebar();
         NameDraftBox.Focus();
     }
+    private void CtxChangeEmail_Click(object sender, RoutedEventArgs e) { if (_ctxEmail != null) ShowChangeEmailDialog(_ctxEmail); }
     private void CtxDelete_Click(object sender, RoutedEventArgs e) { if (_ctxEmail != null) ConfirmDeleteAccount(_ctxEmail); }
 
     // 工具栏事件
@@ -854,6 +884,10 @@ public partial class MainWindow : Window
             SetStatus("已复制链接");
         }
     }
+    private void ToolbarPromoteBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeSessionKey != null) ShowPromoteBlankDialog(_activeSessionKey);
+    }
     private void ToolbarExportBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_activeSessionKey != null) _ = ExportCookieFileAsync(_activeSessionKey);
@@ -890,6 +924,14 @@ public partial class MainWindow : Window
     {
         if (_selectedEmail != null) ConfirmResetAndRelogin(_selectedEmail);
     }
+    private void SidebarPromoteBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedEmail != null) ShowPromoteBlankDialog(_selectedEmail);
+    }
+    private void ChangeEmailBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedEmail != null) ShowChangeEmailDialog(_selectedEmail);
+    }
     private void SidebarExportBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedEmail != null) _ = ExportCookieFileAsync(_selectedEmail);
@@ -897,5 +939,440 @@ public partial class MainWindow : Window
     private void DeleteSelectedBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedEmail != null) ConfirmDeleteAccount(_selectedEmail);
+    }
+
+    private void ShowPromoteBlankDialog(string oldEmail)
+    {
+        var acc = _accounts.FirstOrDefault(a => a.Email == oldEmail);
+        if (acc == null || acc.Type != "blank") return;
+
+        var dialog = new Window
+        {
+            Title = "改邮箱并转为正式账号",
+            Owner = this,
+            Width = 390,
+            Height = 270,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = new SolidColorBrush(Color.FromRgb(0xF6, 0xF7, 0xFF)),
+            FontFamily = FontFamily
+        };
+
+        var root = new StackPanel { Margin = new Thickness(18) };
+        root.Children.Add(new TextBlock
+        {
+            Text = "改邮箱并转为正式账号",
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
+        root.Children.Add(new TextBlock
+        {
+            Text = "将当前空白隔离页的 Cookie 与 localStorage（muse.ai）保存为正式持久化账号，后续自动落盘到 data\\cookies\\ 与 data\\runtime_cookies\\。",
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 12)
+        });
+
+        root.Children.Add(new TextBlock
+        {
+            Text = "邮箱 / 账号标识",
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80)),
+            Margin = new Thickness(0, 0, 0, 4)
+        });
+        var emailBox = new TextBox { Height = 28, Margin = new Thickness(0, 0, 0, 10) };
+        root.Children.Add(emailBox);
+
+        root.Children.Add(new TextBlock
+        {
+            Text = "备注名（可选，留空显示邮箱）",
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80)),
+            Margin = new Thickness(0, 0, 0, 4)
+        });
+        var initialName = (!string.IsNullOrWhiteSpace(acc.Name) && !acc.Name.StartsWith("空白页 ", StringComparison.Ordinal))
+            ? acc.Name
+            : "";
+        var nameBox = new TextBox { Height = 28, Text = initialName, Margin = new Thickness(0, 0, 0, 8) };
+        root.Children.Add(nameBox);
+
+        var errText = new TextBlock
+        {
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xD1, 0x38, 0x2E)),
+            Visibility = Visibility.Collapsed,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        root.Children.Add(errText);
+
+        var btnRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+        var cancelBtn = new Button { Content = "取消", Width = 72, Height = 28, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
+        var okBtn = new Button { Content = "保存并转换", Width = 96, Height = 28, IsDefault = true };
+        okBtn.Click += async (_, _) =>
+        {
+            var targetEmail = (emailBox.Text ?? "").Trim();
+            var customName = (nameBox.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(targetEmail))
+            {
+                errText.Text = "邮箱 / 账号标识不能为空";
+                errText.Visibility = Visibility.Visible;
+                return;
+            }
+            if (_accounts.Any(a => a.Email != oldEmail && string.Equals(a.Email, targetEmail, StringComparison.OrdinalIgnoreCase)))
+            {
+                errText.Text = $"邮箱已存在：{targetEmail}";
+                errText.Visibility = Visibility.Visible;
+                return;
+            }
+            okBtn.IsEnabled = false;
+            var err = await PromoteBlankAsync(oldEmail, targetEmail, customName);
+            if (err == null)
+            {
+                dialog.DialogResult = true;
+                dialog.Close();
+            }
+            else
+            {
+                errText.Text = err;
+                errText.Visibility = Visibility.Visible;
+                okBtn.IsEnabled = true;
+            }
+        };
+        btnRow.Children.Add(cancelBtn);
+        btnRow.Children.Add(okBtn);
+        root.Children.Add(btnRow);
+
+        dialog.Content = root;
+        dialog.Loaded += (_, _) => emailBox.Focus();
+        dialog.ShowDialog();
+    }
+
+    private async Task<string?> PromoteBlankAsync(string oldEmail, string newEmail, string customName)
+    {
+        var acc = _accounts.FirstOrDefault(a => a.Email == oldEmail);
+        if (acc == null || acc.Type != "blank") return "原空白账号不存在";
+
+        var live = _pool.Get(oldEmail);
+        var wasOpen = live != null;
+        string? resumeUrl = null;
+        List<CookieItem> cookies;
+        string? lsJson = null;
+
+        if (live != null)
+        {
+            var cur = (live.CurrentUrl ?? "").Trim();
+            if (cur.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                cur.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                resumeUrl = cur;
+            }
+            cookies = await live.ExportCookiesAsync();
+            lsJson = await live.CaptureLocalStorageIfMuseAsync();
+        }
+        else
+        {
+            cookies = new List<CookieItem>();
+        }
+
+        var srcPath = AppPaths.SourceCookiePath(newEmail);
+        var rtPath = AppPaths.RuntimeCookiePath(newEmail);
+        try
+        {
+            StoreService.SaveCookies(srcPath, cookies);
+            StoreService.SaveCookies(rtPath, cookies);
+            if (!string.IsNullOrWhiteSpace(lsJson) && lsJson != "{}")
+            {
+                StoreService.SaveLocalStorageJson(newEmail, lsJson);
+            }
+        }
+        catch (Exception ex)
+        {
+            return $"写入 Cookie 文件失败: {ex.Message}";
+        }
+
+        if (live != null)
+        {
+            BrowserHostGrid.Children.Remove(live.WebView);
+            _pool.Release(oldEmail, persist: false);
+        }
+
+        acc.Email = newEmail;
+        acc.Type = "cookie";
+        acc.Secret = srcPath;
+        acc.ProfileId = "";
+        acc.LastUsed = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (!string.IsNullOrEmpty(customName))
+        {
+            acc.Name = customName.Length > 80 ? customName[..80] : customName;
+        }
+        else if (!string.IsNullOrEmpty(acc.Name) && acc.Name.StartsWith("空白页 ", StringComparison.Ordinal))
+        {
+            acc.Name = null;
+        }
+        StoreService.SaveAccounts(_accounts);
+
+        _selectedEmail = newEmail;
+        _activeSessionKey = null;
+        UpdateHeaderAndRows();
+        UpdateCenterPanel();
+        UpdateSidebar();
+        SetStatus($"已转为正式账号 {newEmail}（{cookies.Count} 条 Cookie）");
+
+        if (wasOpen)
+        {
+            await OpenAccountAsync(newEmail, resumeUrl);
+        }
+        return null;
+    }
+
+    private void ShowChangeEmailDialog(string oldEmail)
+    {
+        var acc = _accounts.FirstOrDefault(a => a.Email == oldEmail);
+        if (acc == null || acc.Type == "blank") return;
+
+        var dialog = new Window
+        {
+            Title = "修改邮箱（账号标识）",
+            Owner = this,
+            Width = 390,
+            Height = 225,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = new SolidColorBrush(Color.FromRgb(0xF6, 0xF7, 0xFF)),
+            FontFamily = FontFamily
+        };
+
+        var root = new StackPanel { Margin = new Thickness(18) };
+        root.Children.Add(new TextBlock
+        {
+            Text = "修改邮箱（账号标识）",
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
+        root.Children.Add(new TextBlock
+        {
+            Text = "将同步迁移该账号的运行态 Cookie、localStorage 与额度缓存；若源文件位于 data\\cookies\\ 下也会一并改名（外部导入路径保持不变）。",
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 12)
+        });
+
+        root.Children.Add(new TextBlock
+        {
+            Text = "新邮箱 / 账号标识",
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80)),
+            Margin = new Thickness(0, 0, 0, 4)
+        });
+        var emailBox = new TextBox { Height = 28, Text = acc.Email, Margin = new Thickness(0, 0, 0, 8) };
+        root.Children.Add(emailBox);
+
+        var errText = new TextBlock
+        {
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xD1, 0x38, 0x2E)),
+            Visibility = Visibility.Collapsed,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        root.Children.Add(errText);
+
+        var btnRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+        var cancelBtn = new Button { Content = "取消", Width = 72, Height = 28, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
+        var okBtn = new Button { Content = "保存", Width = 84, Height = 28, IsDefault = true };
+        okBtn.Click += async (_, _) =>
+        {
+            var targetEmail = (emailBox.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(targetEmail))
+            {
+                errText.Text = "邮箱 / 账号标识不能为空";
+                errText.Visibility = Visibility.Visible;
+                return;
+            }
+            if (targetEmail != oldEmail &&
+                _accounts.Any(a => a.Email != oldEmail && string.Equals(a.Email, targetEmail, StringComparison.OrdinalIgnoreCase)))
+            {
+                errText.Text = $"邮箱已存在：{targetEmail}";
+                errText.Visibility = Visibility.Visible;
+                return;
+            }
+            okBtn.IsEnabled = false;
+            var err = await RenameEmailAsync(oldEmail, targetEmail);
+            if (err == null)
+            {
+                dialog.DialogResult = true;
+                dialog.Close();
+            }
+            else
+            {
+                errText.Text = err;
+                errText.Visibility = Visibility.Visible;
+                okBtn.IsEnabled = true;
+            }
+        };
+        btnRow.Children.Add(cancelBtn);
+        btnRow.Children.Add(okBtn);
+        root.Children.Add(btnRow);
+
+        dialog.Content = root;
+        dialog.Loaded += (_, _) => { emailBox.Focus(); emailBox.SelectAll(); };
+        dialog.ShowDialog();
+    }
+
+    private async Task<string?> RenameEmailAsync(string oldEmail, string newEmail)
+    {
+        if (oldEmail == newEmail) return null;
+        var acc = _accounts.FirstOrDefault(a => a.Email == oldEmail);
+        if (acc == null) return "账号不存在";
+
+        var live = _pool.Get(oldEmail);
+        var wasOpen = live != null;
+        string? resumeUrl = null;
+        List<CookieItem>? liveCookies = null;
+        string? lsJson = null;
+
+        if (live != null)
+        {
+            var cur = (live.CurrentUrl ?? "").Trim();
+            if (cur.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                cur.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                resumeUrl = cur;
+            }
+            liveCookies = await live.ExportCookiesAsync();
+            lsJson = await live.CaptureLocalStorageIfMuseAsync();
+        }
+
+        var newSecret = acc.Secret;
+        if (acc.Type == "cookie")
+        {
+            try
+            {
+                var cookiesDirFull = Path.GetFullPath(AppPaths.CookiesDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var oldSecretFull = string.IsNullOrEmpty(acc.Secret) ? "" : Path.GetFullPath(acc.Secret);
+                var isManaged = !string.IsNullOrEmpty(oldSecretFull) &&
+                                oldSecretFull.StartsWith(cookiesDirFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+                if (isManaged)
+                {
+                    var newSrc = AppPaths.SourceCookiePath(newEmail);
+                    if (liveCookies is { Count: > 0 })
+                    {
+                        StoreService.SaveCookies(newSrc, liveCookies);
+                    }
+                    else if (File.Exists(acc.Secret))
+                    {
+                        if (!string.Equals(oldSecretFull, Path.GetFullPath(newSrc), StringComparison.OrdinalIgnoreCase))
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(newSrc)!);
+                            File.Copy(acc.Secret, newSrc, overwrite: true);
+                        }
+                    }
+                    else
+                    {
+                        StoreService.SaveCookies(newSrc, Array.Empty<CookieItem>());
+                    }
+                    if (!string.Equals(oldSecretFull, Path.GetFullPath(newSrc), StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Delete(acc.Secret); } catch { }
+                    }
+                    newSecret = newSrc;
+                }
+
+                var oldRt = AppPaths.RuntimeCookiePath(oldEmail);
+                var newRt = AppPaths.RuntimeCookiePath(newEmail);
+                if (liveCookies is { Count: > 0 })
+                {
+                    StoreService.SaveCookies(newRt, liveCookies);
+                }
+                else if (File.Exists(oldRt))
+                {
+                    if (!string.Equals(Path.GetFullPath(oldRt), Path.GetFullPath(newRt), StringComparison.OrdinalIgnoreCase))
+                    {
+                        Directory.CreateDirectory(AppPaths.RuntimeCookieDir);
+                        File.Copy(oldRt, newRt, overwrite: true);
+                    }
+                }
+                else if (!string.IsNullOrEmpty(newSecret) && File.Exists(newSecret))
+                {
+                    Directory.CreateDirectory(AppPaths.RuntimeCookieDir);
+                    File.Copy(newSecret, newRt, overwrite: true);
+                }
+                if (!string.Equals(Path.GetFullPath(oldRt), Path.GetFullPath(newRt), StringComparison.OrdinalIgnoreCase))
+                {
+                    try { File.Delete(oldRt); } catch { }
+                }
+            }
+            catch (Exception ex)
+            {
+                return $"迁移 Cookie 文件失败: {ex.Message}";
+            }
+        }
+
+        var oldWd = AppPaths.AccountWebDataDir(oldEmail);
+        var newWd = AppPaths.AccountWebDataDir(newEmail);
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(lsJson) && lsJson != "{}")
+            {
+                StoreService.SaveLocalStorageJson(newEmail, lsJson);
+            }
+            else
+            {
+                var oldLs = AppPaths.LocalStoragePath(oldEmail);
+                var newLs = AppPaths.LocalStoragePath(newEmail);
+                if (File.Exists(oldLs) && !string.Equals(Path.GetFullPath(oldLs), Path.GetFullPath(newLs), StringComparison.OrdinalIgnoreCase))
+                {
+                    Directory.CreateDirectory(newWd);
+                    File.Copy(oldLs, newLs, overwrite: true);
+                }
+            }
+            if (!string.Equals(Path.GetFullPath(oldWd), Path.GetFullPath(newWd), StringComparison.OrdinalIgnoreCase) && Directory.Exists(oldWd))
+            {
+                Directory.Delete(oldWd, true);
+            }
+        }
+        catch { }
+
+        if (live != null)
+        {
+            BrowserHostGrid.Children.Remove(live.WebView);
+            _pool.Release(oldEmail, persist: false);
+        }
+
+        acc.Email = newEmail;
+        acc.Secret = newSecret;
+        StoreService.SaveAccounts(_accounts);
+
+        if (_quotas.Remove(oldEmail, out var q))
+        {
+            _quotas[newEmail] = q;
+            QuotaService.SaveCached(_quotas);
+        }
+
+        _selectedEmail = newEmail;
+        if (_activeSessionKey == oldEmail) _activeSessionKey = null;
+        UpdateHeaderAndRows();
+        UpdateCenterPanel();
+        UpdateSidebar();
+        SetStatus($"已将邮箱修改为 {newEmail}");
+
+        if (wasOpen && acc.Type == "cookie")
+        {
+            await OpenAccountAsync(newEmail, resumeUrl);
+        }
+        return null;
     }
 }

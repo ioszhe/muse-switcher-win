@@ -52,9 +52,11 @@ jobs:
           @"
           ## 更新内容 ($tag)
 
-          - **数据目录规范化**：数据目录迁移至 ``%LOCALAPPDATA%\MuseSwitcher\data\``（仍支持 ``MUSE_DATA_DIR`` 覆盖），首次启动自动从旧版 ``<exeDir>\data\`` 无损迁移并重写 ``secret`` 路径
-          - **视频下载支持**：为主隔离页与独立弹窗接入 WebView2 ``DownloadStarting`` 事件，记录下载日志并实时上报准备下载 / 已保存 / 已取消 / 失败状态
-          - 保留既有功能：账号隔离、``meta.com`` 弹窗登录态同步、「清空重登」保留设备 ID、额度查询等
+          - **空白隔离页支持导出 Cookie 与转为正式账号**：
+            - 侧边栏、工具栏与右键菜单新增「改邮箱并转正式账号」入口（支持填写新邮箱/标识与可选备注名）
+            - 空白隔离页打开期间支持导出当前会话 Cookie（写入 ``CookiesDir`` 与运行态路径），并同步保存 ``localStorage`` 中的设备 ID（``hatch:debug:device-id``）
+          - **支持修改账号邮箱**：正式账号支持改邮箱，自动迁移对应数据与关联记录
+          - 保留既有功能：账号隔离、``meta.com`` 弹窗登录态同步、「清空重登」保留设备 ID、视频下载、额度查询等
           "@ | Set-Content -Path "release-notes.md" -Encoding UTF8
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {

@@ -130,11 +130,13 @@
                                         <Border.ContextMenu>
                                             <ContextMenu Opened="AccountContextMenu_Opened" Tag="{Binding Email}">
                                                 <MenuItem Header="打开内置页" Click="CtxOpen_Click"/>
-                                                <MenuItem Header="清空重登" Click="CtxReset_Click"/>
-                                                <MenuItem Header="刷额度" Click="CtxQuota_Click"/>
-                                                <MenuItem Header="导出 Cookie 文件" Click="CtxExport_Click"/>
+                                                <MenuItem Header="改邮箱并转正式账号" Tag="promote" Click="CtxPromote_Click"/>
+                                                <MenuItem Header="清空重登" Tag="cookie" Click="CtxReset_Click"/>
+                                                <MenuItem Header="刷额度" Tag="cookie" Click="CtxQuota_Click"/>
+                                                <MenuItem Header="导出 Cookie 文件" Tag="export" Click="CtxExport_Click"/>
                                                 <Separator/>
                                                 <MenuItem Header="修改备注名" Click="CtxRename_Click"/>
+                                                <MenuItem Header="修改邮箱" Tag="nonblank" Click="CtxChangeEmail_Click"/>
                                                 <MenuItem Header="删除账号" Foreground="#D1382E" Click="CtxDelete_Click"/>
                                             </ContextMenu>
                                         </Border.ContextMenu>
@@ -224,6 +226,7 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
                             <Ellipse Grid.Column="0" Width="6.5" Height="6.5" Fill="#1FC773" Margin="0,0,6,0" VerticalAlignment="Center"/>
@@ -243,11 +246,13 @@
                                     Click="NavGoBtn_Click" Style="{StaticResource PrimaryTextButton}"/>
                             <Button Grid.Column="6" Content="复制" Height="26" Margin="0,0,2,0"
                                     Click="NavCopyBtn_Click" ToolTip="复制当前链接" Style="{StaticResource SubtleTextButton}"/>
-                            <Button Grid.Column="7" x:Name="ToolbarExportBtn" Content="导出 Cookie" Height="26" Margin="0,0,2,0"
+                            <Button Grid.Column="7" x:Name="ToolbarPromoteBtn" Content="转正式账号" Height="26" Margin="0,0,2,0"
+                                    Click="ToolbarPromoteBtn_Click" Style="{StaticResource PrimaryTextButton}" Visibility="Collapsed"/>
+                            <Button Grid.Column="8" x:Name="ToolbarExportBtn" Content="导出 Cookie" Height="26" Margin="0,0,2,0"
                                     Click="ToolbarExportBtn_Click" Style="{StaticResource SubtleTextButton}"/>
-                            <Button Grid.Column="8" Content="刷新" Height="26" Margin="0,0,2,0"
+                            <Button Grid.Column="9" Content="刷新" Height="26" Margin="0,0,2,0"
                                     Click="NavReloadBtn_Click" ToolTip="刷新当前页面" Style="{StaticResource SubtleTextButton}"/>
-                            <Button Grid.Column="9" Content="释放此页" Height="26"
+                            <Button Grid.Column="10" Content="释放此页" Height="26"
                                     Click="ReleaseActiveBtn_Click" Style="{StaticResource SubtleTextButton}"/>
                         </Grid>
                     </Border>
@@ -300,7 +305,11 @@
                             </Grid>
 
                             <!-- 邮箱 -->
-                            <TextBlock Text="邮箱" FontSize="10.5" Foreground="{StaticResource MutedText}" Margin="0,0,0,3"/>
+                            <DockPanel Margin="0,0,0,3">
+                                <TextBlock Text="邮箱" FontSize="10.5" Foreground="{StaticResource MutedText}" VerticalAlignment="Center"/>
+                                <Button x:Name="ChangeEmailBtn" DockPanel.Dock="Right" HorizontalAlignment="Right" Content="改邮箱"
+                                        Click="ChangeEmailBtn_Click" Style="{StaticResource SubtleTextButton}"/>
+                            </DockPanel>
                             <TextBox x:Name="SidebarEmailBox" IsReadOnly="True" BorderThickness="0" Background="Transparent"
                                      FontSize="11.5" Padding="0" Margin="0,0,0,12" TextWrapping="Wrap"/>
 
@@ -331,6 +340,8 @@
                             <TextBlock x:Name="SidebarExpiryNoteText" FontSize="10" Foreground="{StaticResource MutedText}" Margin="0,0,0,14"/>
 
                             <!-- 操作按钮 -->
+                            <Button x:Name="SidebarPromoteBtn" Content="改邮箱并转正式账号" Margin="0,0,0,6"
+                                    Click="SidebarPromoteBtn_Click" Style="{StaticResource PrimaryTextButton}" Visibility="Collapsed"/>
                             <Button x:Name="SidebarExportBtn" Content="导出 Cookie 文件" Margin="0,0,0,6"
                                     Click="SidebarExportBtn_Click" Style="{StaticResource SubtleTextButton}"/>
                             <Button Content="删除账号" Click="DeleteSelectedBtn_Click" Style="{StaticResource DestructiveTextButton}"/>
