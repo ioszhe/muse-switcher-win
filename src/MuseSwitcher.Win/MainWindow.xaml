@@ -44,6 +44,8 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="StatusText" Text="就绪" FontSize="11" Foreground="{StaticResource MutedText}"
                                MaxWidth="360" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Button x:Name="WebDavSyncBtn" Content="同步" Height="26" Padding="10,0" Margin="0,0,6,0"
+                            Click="WebDavSyncBtn_Click" ToolTip="WebDAV 加密跨端同步" Style="{StaticResource PrimaryTextButton}"/>
                     <Button x:Name="ToggleSidebarBtn" Content="侧栏" Height="26" Padding="10,0"
                             Click="ToggleSidebarBtn_Click" ToolTip="显示/隐藏右侧边栏" Style="{StaticResource SubtleTextButton}"/>
                 </StackPanel>
@@ -311,7 +313,9 @@
                                         Click="ChangeEmailBtn_Click" Style="{StaticResource SubtleTextButton}"/>
                             </DockPanel>
                             <TextBox x:Name="SidebarEmailBox" IsReadOnly="True" BorderThickness="0" Background="Transparent"
-                                     FontSize="11.5" Padding="0" Margin="0,0,0,12" TextWrapping="Wrap"/>
+                                     FontSize="11.5" Padding="0" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="SidebarCreatedByText" FontSize="10" Foreground="{StaticResource MutedText}"
+                                       Margin="0,0,0,10" TextWrapping="Wrap" Visibility="Collapsed"/>
 
                             <!-- 额度 -->
                             <DockPanel Margin="0,0,0,3">

@@ -112,6 +112,8 @@ public static class AppPaths
     public static string AccountsFile => Path.Combine(DataDir, "accounts.json");
     public static string ConfigFile => Path.Combine(DataDir, "config.json");
     public static string QuotasFile => Path.Combine(DataDir, "quotas.json");
+    public static string SyncMetaFile => Path.Combine(DataDir, "sync_meta.json");
+    public static string WebDavFile => Path.Combine(DataDir, "webdav.json");
     public static string ActionCacheFile => Path.Combine(DataDir, "quota_action.txt");
     public static string RuntimeCookieDir => Path.Combine(DataDir, "runtime_cookies");
     public static string CookiesDir => Path.Combine(DataDir, "cookies");

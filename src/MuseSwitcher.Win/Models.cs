@@ -11,7 +11,12 @@ public sealed class Account : INotifyPropertyChanged
     private string _secret = "";
     private string _profileId = "";
     private long _lastUsed;
+    private long _updatedAt;
     private string _name = "";
+    private string _createdBy = "";
+    private string _site = "";
+    private string _homeUrl = "";
+    private List<string>? _googleApps;
     private string _password = "";
     private string _clientId = "";
     private string _refreshToken = "";
@@ -51,12 +56,51 @@ public sealed class Account : INotifyPropertyChanged
         set => SetField(ref _lastUsed, value);
     }
 
+    [JsonPropertyName("updatedAt")]
+    public long UpdatedAt
+    {
+        get => _updatedAt;
+        set => SetField(ref _updatedAt, value);
+    }
+
     [JsonPropertyName("name")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Name
     {
         get => string.IsNullOrEmpty(_name) ? null : _name;
         set => SetField(ref _name, value ?? "");
+    }
+
+    [JsonPropertyName("createdBy")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CreatedBy
+    {
+        get => string.IsNullOrEmpty(_createdBy) ? null : _createdBy;
+        set => SetField(ref _createdBy, value ?? "");
+    }
+
+    [JsonPropertyName("site")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Site
+    {
+        get => string.IsNullOrEmpty(_site) ? null : _site;
+        set => SetField(ref _site, value ?? "");
+    }
+
+    [JsonPropertyName("homeUrl")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? HomeUrl
+    {
+        get => string.IsNullOrEmpty(_homeUrl) ? null : _homeUrl;
+        set => SetField(ref _homeUrl, value ?? "");
+    }
+
+    [JsonPropertyName("apps")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? GoogleApps
+    {
+        get => _googleApps;
+        set => SetField(ref _googleApps, value);
     }
 
     [JsonPropertyName("password")]
@@ -104,6 +148,9 @@ public sealed class AppConfig
 {
     [JsonPropertyName("KeepAlive")]
     public int KeepAlive { get; set; } = 1;
+
+    [JsonPropertyName("CookieDomains")]
+    public List<string> CookieDomains { get; set; } = new() { "muse.ai", "meta.com" };
 }
 
 public sealed class QuotaInfo
@@ -128,6 +175,10 @@ public sealed class QuotaInfo
 
     [JsonPropertyName("status")]
     public string Status { get; set; } = "";
+
+    [JsonPropertyName("source")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Source { get; set; }
 
     [JsonPropertyName("ts")]
     public long Ts { get; set; }

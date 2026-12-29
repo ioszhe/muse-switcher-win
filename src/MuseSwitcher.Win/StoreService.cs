@@ -83,8 +83,67 @@ public static class StoreService
     public static void SaveConfig(AppConfig config)
     {
         AppPaths.EnsureDataDir();
+        if (config.CookieDomains == null || config.CookieDomains.Count == 0)
+        {
+            config.CookieDomains = new List<string> { "muse.ai", "meta.com" };
+        }
         var json = JsonSerializer.Serialize(config, JsonOpts);
         File.WriteAllText(AppPaths.ConfigFile, json, new UTF8Encoding(false));
+    }
+
+    public sealed class SyncMeta
+    {
+        public Dictionary<string, long> Deleted { get; set; } = new(StringComparer.Ordinal);
+        public long LastSyncAt { get; set; }
+        public long OrderUpdatedAt { get; set; }
+    }
+
+    public static SyncMeta LoadSyncMeta()
+    {
+        AppPaths.EnsureDataDir();
+        if (!File.Exists(AppPaths.SyncMetaFile)) return new SyncMeta();
+        try
+        {
+            var json = File.ReadAllText(AppPaths.SyncMetaFile, Encoding.UTF8);
+            var m = JsonSerializer.Deserialize<SyncMeta>(json, JsonOpts);
+            if (m != null)
+            {
+                m.Deleted ??= new Dictionary<string, long>(StringComparer.Ordinal);
+                return m;
+            }
+        }
+        catch { }
+        return new SyncMeta();
+    }
+
+    public static void SaveSyncMeta(SyncMeta meta)
+    {
+        AppPaths.EnsureDataDir();
+        var json = JsonSerializer.Serialize(meta, JsonOpts);
+        File.WriteAllText(AppPaths.SyncMetaFile, json, new UTF8Encoding(false));
+    }
+
+    public static void RecordDeleted(string email, long? ts = null)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return;
+        var m = LoadSyncMeta();
+        m.Deleted[email] = ts ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        SaveSyncMeta(m);
+    }
+
+    public static void ClearDeleted(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return;
+        var m = LoadSyncMeta();
+        if (m.Deleted.Remove(email)) SaveSyncMeta(m);
+    }
+
+    public static void TouchOrderUpdated(long? ts = null)
+    {
+        var m = LoadSyncMeta();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        m.OrderUpdatedAt = ts ?? Math.Max(now, m.OrderUpdatedAt + 1);
+        SaveSyncMeta(m);
     }
 
     private static bool LooksLikeFilePath(string value)

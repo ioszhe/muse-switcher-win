@@ -244,6 +244,15 @@ public partial class MainWindow : Window
         SidebarContent.Visibility = Visibility.Visible;
         NameDraftBox.Text = acc.Name ?? "";
         SidebarEmailBox.Text = acc.Type == "blank" ? "空白页（无邮箱）" : acc.Email;
+        if (!string.IsNullOrWhiteSpace(acc.CreatedBy))
+        {
+            SidebarCreatedByText.Text = $"创建来源：{acc.CreatedBy}";
+            SidebarCreatedByText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SidebarCreatedByText.Visibility = Visibility.Collapsed;
+        }
 
         var isCookie = acc.Type == "cookie";
         var isBlank = acc.Type == "blank";
@@ -536,6 +545,7 @@ public partial class MainWindow : Window
         if (resp != MessageBoxResult.OK) return;
 
         ReleaseSession(email);
+        StoreService.RecordDeleted(email);
         _accounts.RemoveAll(a => a.Email == email);
         StoreService.SaveAccounts(_accounts);
         if (_selectedEmail == email) _selectedEmail = _accounts.FirstOrDefault()?.Email;
@@ -627,11 +637,16 @@ public partial class MainWindow : Window
     private void ImportLines(IEnumerable<string> lines)
     {
         var added = 0;
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var deviceName = WebDavConfig.Load().EffectiveDeviceName;
         foreach (var line in lines)
         {
             var acc = StoreService.ParseAccountLine(line);
             if (acc == null) continue;
             if (_accounts.Any(a => a.Email == acc.Email)) continue;
+            acc.UpdatedAt = now;
+            acc.CreatedBy = deviceName;
+            StoreService.ClearDeleted(acc.Email);
             _accounts.Add(acc);
             added++;
         }
@@ -652,6 +667,47 @@ public partial class MainWindow : Window
     }
 
     // ---------- 事件处理 ----------
+    private void WebDavSyncBtn_Click(object sender, RoutedEventArgs e)
+    {
+        WebDavSyncService.ShowSyncDialog(
+            owner: this,
+            persistAllLiveAsync: async () =>
+            {
+                foreach (var s in _pool.Sessions.Values.Where(x => !x.IsBlank).ToList())
+                {
+                    await s.AutoPersistCookiesOnlyAsync();
+                }
+            },
+            getAccounts: () => _accounts,
+            getConfig: () => _config,
+            getQuotas: () => _quotas,
+            onMerged: r =>
+            {
+                foreach (var em in r.ChangedEmails)
+                {
+                    var s = _pool.Get(em);
+                    if (s != null)
+                    {
+                        BrowserHostGrid.Children.Remove(s.WebView);
+                        _pool.Release(em, persist: false);
+                        if (_activeSessionKey == em) _activeSessionKey = null;
+                    }
+                }
+                _accounts = r.Accounts;
+                _config = r.Config;
+                _quotas = r.Quotas;
+                KaBox.Text = _config.KeepAlive.ToString();
+                if (_selectedEmail == null || !_accounts.Any(a => a.Email == _selectedEmail))
+                {
+                    _selectedEmail = _accounts.FirstOrDefault()?.Email;
+                }
+                UpdateHeaderAndRows();
+                UpdateCenterPanel();
+                UpdateSidebar();
+            },
+            onStatus: SetStatus);
+    }
+
     private void ToggleSidebarBtn_Click(object sender, RoutedEventArgs e) => SetSidebarVisible(!_sidebarVisible);
     private void RefreshBtn_Click(object sender, RoutedEventArgs e) => RefreshAccountStatus();
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateHeaderAndRows();
@@ -797,6 +853,7 @@ public partial class MainWindow : Window
         _accounts.RemoveAt(from);
         _accounts.Insert(to, item);
         StoreService.SaveAccounts(_accounts);
+        StoreService.TouchOrderUpdated();
         UpdateHeaderAndRows();
         SetStatus("账号顺序已保存");
     }
@@ -910,6 +967,7 @@ public partial class MainWindow : Window
         var trimmed = (NameDraftBox.Text ?? "").Trim();
         if (trimmed.Length > 80) trimmed = trimmed[..80];
         acc.Name = string.IsNullOrEmpty(trimmed) ? null : trimmed;
+        acc.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         StoreService.SaveAccounts(_accounts);
         UpdateHeaderAndRows();
         UpdateCenterPanel();
@@ -1108,6 +1166,9 @@ public partial class MainWindow : Window
         acc.Secret = srcPath;
         acc.ProfileId = "";
         acc.LastUsed = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        acc.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        acc.CreatedBy ??= WebDavConfig.Load().EffectiveDeviceName;
+        StoreService.ClearDeleted(newEmail);
         if (!string.IsNullOrEmpty(customName))
         {
             acc.Name = customName.Length > 80 ? customName[..80] : customName;
@@ -1354,6 +1415,9 @@ public partial class MainWindow : Window
 
         acc.Email = newEmail;
         acc.Secret = newSecret;
+        acc.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        StoreService.RecordDeleted(oldEmail);
+        StoreService.ClearDeleted(newEmail);
         StoreService.SaveAccounts(_accounts);
 
         if (_quotas.Remove(oldEmail, out var q))
