@@ -52,12 +52,11 @@ jobs:
           @"
           ## 更新内容 ($tag)
 
-          - **新增 WebDAV 加密跨端同步（Mac / Windows / Android / iOS 通用）**：
-            - 共用 ``.musesync`` 加密格式（``PBKDF2-HMAC-SHA256`` + ``AES-256-GCM`` + ``gzip``）
-            - 内置坚果云模板，支持测试连接、拉取合并、推送合并、强制覆盖远端
-            - 完整同步账号列表、分组/标签、Cookie、Muse ``localStorage``（设备 ID）、额度缓存、删除记录与 **账号顺序**
-            - 新增「本机名称」设置，自动记录每个账号的创建来源（``createdBy``）
-          - 保留既有功能：账号隔离、``meta.com`` 弹窗登录态同步、「清空重登」保留设备 ID、视频下载、空白页转正式账号、修改邮箱、额度查询等
+          - **账号列表显示周限额重置时间**：自动解析周限额重置日期，显示格式为 ``90% used(1月3日)``（保留剩余 tokens 信息，悬停显示完整详情）
+          - **关闭内置页时自动更新额度**：释放当前内置页前先持久化最新 Cookie，再静默刷新该账号额度
+          - **来源筛选与版本标题**：新增按创建来源筛选下拉框，标题栏显示当前版本号
+          - **全平台版本对齐至 $tag**（Mac / Windows / Android / iOS）
+          - 保留 WebDAV 加密跨端同步、账号隔离、``meta.com`` 弹窗登录态同步、「清空重登」保留设备 ID、视频下载、空白页转正式账号、修改邮箱、额度查询等
           "@ | Set-Content -Path "release-notes.md" -Encoding UTF8
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {

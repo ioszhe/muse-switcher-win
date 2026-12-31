@@ -9,7 +9,7 @@
     <AssemblyName>上号器2.0</AssemblyName>
     <RootNamespace>MuseSwitcher.Win</RootNamespace>
     <ApplicationIcon>..\..\assets\AppIcon.ico</ApplicationIcon>
-    <Version>2.0.5</Version>
+    <Version>2.0.13</Version>
     <Authors>ioszhe</Authors>
     <Product>上号器 2.0 (Windows)</Product>
     <Description>轻量级 Windows Muse 多账号隔离管理与秒切工具（基于 .NET 8 + WebView2）</Description>

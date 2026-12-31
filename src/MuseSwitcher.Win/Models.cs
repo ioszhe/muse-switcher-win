@@ -214,12 +214,68 @@ public sealed class QuotaInfo
         }
     }
 
+    private static readonly Dictionary<string, int> MonthMap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["jan"] = 1, ["january"] = 1, ["feb"] = 2, ["february"] = 2, ["mar"] = 3, ["march"] = 3,
+        ["apr"] = 4, ["april"] = 4, ["may"] = 5, ["jun"] = 6, ["june"] = 6,
+        ["jul"] = 7, ["july"] = 7, ["aug"] = 8, ["august"] = 8, ["sep"] = 9, ["sept"] = 9, ["september"] = 9,
+        ["oct"] = 10, ["october"] = 10, ["nov"] = 11, ["november"] = 11, ["dec"] = 12, ["december"] = 12
+    };
+
+    [JsonIgnore]
+    public string? WeeklyResetLabel
+    {
+        get
+        {
+            var raw = (Detail ?? "").Trim();
+            if (string.IsNullOrEmpty(raw)) return null;
+            var lines = raw.Split('\n').Select(l => l.Trim()).ToList();
+            var weeklyLines = lines
+                .Where(l => l.Contains("weekly", StringComparison.OrdinalIgnoreCase) || l.Contains("每周"))
+                .ToList();
+            string target;
+            if (weeklyLines.Count > 0)
+            {
+                target = string.Join(" ", weeklyLines);
+            }
+            else if (raw.Contains("当前用量") || raw.Contains("当前已用"))
+            {
+                return null;
+            }
+            else
+            {
+                target = raw;
+            }
+            var en = System.Text.RegularExpressions.Regex.Match(
+                target,
+                @"resets?(?:\s+on)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{1,2})\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (en.Success && MonthMap.TryGetValue(en.Groups[1].Value, out var em) &&
+                int.TryParse(en.Groups[2].Value, out var ed) && ed is >= 1 and <= 31)
+            {
+                return $"{em}月{ed}日";
+            }
+            var zh = System.Text.RegularExpressions.Regex.Match(target, @"(\d{1,2})月(\d{1,2})日");
+            if (zh.Success && int.TryParse(zh.Groups[1].Value, out var zm) && zm is >= 1 and <= 12 &&
+                int.TryParse(zh.Groups[2].Value, out var zd) && zd is >= 1 and <= 31)
+            {
+                return $"{zm}月{zd}日";
+            }
+            return null;
+        }
+    }
+
     [JsonIgnore]
     public string ListDisplayText
     {
         get
         {
             var baseText = (Text ?? "").Trim();
+            var reset = WeeklyResetLabel;
+            if (!string.IsNullOrEmpty(baseText) && !string.IsNullOrEmpty(reset) && !baseText.Contains(reset))
+            {
+                baseText = $"{baseText}({reset})";
+            }
             var rem = RemainingTokensLabel;
             if (!string.IsNullOrEmpty(rem))
             {

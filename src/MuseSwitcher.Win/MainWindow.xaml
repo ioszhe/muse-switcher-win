@@ -35,7 +35,7 @@
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Source="/Assets/AppIcon.png" Width="24" Height="24" Margin="0,0,8,0"/>
-                    <TextBlock Text="上号器 2.0" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock x:Name="AppTitleText" Text="上号器 2.0" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <Border Background="#140082FA" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
                         <TextBlock x:Name="SummaryBadge" Text="0 个账号 · 0 个已开" FontSize="11" Foreground="#4B5563"/>
                     </Border>
@@ -77,16 +77,27 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <DockPanel Grid.Row="0" Margin="2,0,2,8">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Grid Grid.Row="0" Margin="2,0,2,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="账号" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <Border Background="#120082FA" CornerRadius="8" Padding="6,1" Margin="6,0,0,0">
                                 <TextBlock x:Name="AccountCountText" Text="0" FontSize="10.5" Foreground="#6B7280"/>
                             </Border>
                         </StackPanel>
-                        <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="刷新" Height="24"
+                        <ComboBox Grid.Column="1" x:Name="SourceFilterCombo" Height="22" FontSize="10.5"
+                                  MaxWidth="136" HorizontalAlignment="Right" Margin="6,0,6,0"
+                                  VerticalAlignment="Center" Visibility="Collapsed"
+                                  DisplayMemberPath="Display" SelectedValuePath="Key"
+                                  SelectionChanged="SourceFilterCombo_SelectionChanged"
+                                  ToolTip="按账号创建来源筛选"/>
+                        <Button Grid.Column="2" Content="刷新" Height="24"
                                 Click="RefreshBtn_Click" ToolTip="刷新账号状态" Style="{StaticResource SubtleTextButton}"/>
-                    </DockPanel>
+                    </Grid>
 
                     <TextBox Grid.Row="1" x:Name="SearchBox" Height="28" Margin="0,0,0,8"
                              Style="{StaticResource SoftTextBox}" ToolTip="按备注名或邮箱搜索"

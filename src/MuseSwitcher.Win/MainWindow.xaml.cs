@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -47,7 +48,7 @@ public sealed class AccountRowVm : INotifyPropertyChanged
     public string QuotaText => Quota?.ListDisplayText ?? "";
     public string? QuotaTooltip => Quota == null
         ? null
-        : (string.IsNullOrWhiteSpace(Quota.Extra) ? Quota.Text : $"{Quota.Text} · {Quota.Extra}");
+        : string.Join(" · ", new[] { Quota.Text, Quota.Detail, Quota.Extra }.Where(s => !string.IsNullOrWhiteSpace(s)));
 
     public Brush QuotaBrush
     {
@@ -78,6 +79,11 @@ public sealed class AccountRowVm : INotifyPropertyChanged
 
 public partial class MainWindow : Window
 {
+    private const string SourceAllKey = "__ALL__";
+    private const string SourceNoneKey = "__NONE__";
+
+    private sealed record SourceOption(string Key, string Display);
+
     private readonly SessionPool _pool = new();
     private readonly ObservableCollection<AccountRowVm> _rows = new();
     private List<Account> _accounts = new();
@@ -85,6 +91,8 @@ public partial class MainWindow : Window
     private AppConfig _config = new();
     private string? _selectedEmail;
     private string? _activeSessionKey;
+    private string? _sourceFilter;
+    private bool _updatingSourceFilter;
     private bool _sidebarVisible = true;
     private bool _hadSessions;
     private bool _editingAddress;
@@ -96,6 +104,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        var ver = Assembly.GetExecutingAssembly().GetName().Version;
+        var verText = ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "2.0.13";
+        Title = $"上号器 v{verText}";
+        AppTitleText.Text = $"上号器 v{verText}";
         AccountListControl.ItemsSource = _rows;
         _pool.SessionsChanged += () =>
         {
@@ -161,18 +173,97 @@ public partial class MainWindow : Window
     private Account? SelectedAccount =>
         _selectedEmail == null ? null : _accounts.FirstOrDefault(a => a.Email == _selectedEmail);
 
+    private void RefreshSourceFilterOptions()
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var noneCount = 0;
+        var nonBlankCount = 0;
+        foreach (var acc in _accounts)
+        {
+            if (acc.Type == "blank") continue;
+            nonBlankCount++;
+            var cb = (acc.CreatedBy ?? "").Trim();
+            if (cb.Length == 0)
+            {
+                noneCount++;
+            }
+            else
+            {
+                counts[cb] = counts.TryGetValue(cb, out var c) ? c + 1 : 1;
+            }
+        }
+
+        var options = new List<SourceOption>
+        {
+            new(SourceAllKey, $"全部来源 ({nonBlankCount})")
+        };
+        foreach (var kv in counts.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            options.Add(new SourceOption(kv.Key, $"{kv.Key} ({kv.Value})"));
+        }
+        if (noneCount > 0)
+        {
+            options.Add(new SourceOption(SourceNoneKey, $"无来源 ({noneCount})"));
+        }
+
+        if (_sourceFilter != null && options.All(o => o.Key != _sourceFilter))
+        {
+            _sourceFilter = null;
+        }
+
+        _updatingSourceFilter = true;
+        try
+        {
+            SourceFilterCombo.Visibility = options.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            SourceFilterCombo.ItemsSource = options;
+            SourceFilterCombo.SelectedValue = _sourceFilter ?? SourceAllKey;
+        }
+        finally
+        {
+            _updatingSourceFilter = false;
+        }
+    }
+
+    private void SourceFilterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingSourceFilter) return;
+        var key = SourceFilterCombo.SelectedValue as string;
+        _sourceFilter = (string.IsNullOrEmpty(key) || key == SourceAllKey) ? null : key;
+        UpdateHeaderAndRows();
+    }
+
     private void UpdateHeaderAndRows()
     {
         SummaryBadge.Text = $"{_accounts.Count} 个账号 · {_pool.Count} 个已开";
         AccountCountText.Text = _accounts.Count.ToString();
         AliveCountText.Text = $"· 存活 {_pool.Count}";
 
+        RefreshSourceFilterOptions();
+
         var query = (SearchBox.Text ?? "").Trim();
-        var filtered = string.IsNullOrEmpty(query)
-            ? _accounts
-            : _accounts.Where(a =>
+        var filtered = _accounts.Where(a =>
+        {
+            var matchSearch = string.IsNullOrEmpty(query) ||
                 a.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                a.Email.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+                a.Email.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+            bool matchSource;
+            if (_sourceFilter == null)
+            {
+                matchSource = true;
+            }
+            else if (a.Type == "blank")
+            {
+                matchSource = false;
+            }
+            else
+            {
+                var cb = (a.CreatedBy ?? "").Trim();
+                matchSource = _sourceFilter == SourceNoneKey ? cb.Length == 0 : string.Equals(cb, _sourceFilter, StringComparison.Ordinal);
+            }
+
+            return matchSearch && matchSource;
+        }).ToList();
 
         _rows.Clear();
         foreach (var acc in filtered)
@@ -483,13 +574,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ReleaseSession(string email)
+    private void ReleaseSession(string email, bool persist = true)
     {
         var s = _pool.Get(email);
         if (s != null)
         {
             BrowserHostGrid.Children.Remove(s.WebView);
-            _pool.Release(email, persist: true);
+            _pool.Release(email, persist: persist);
         }
         if (_activeSessionKey == email) _activeSessionKey = null;
         UpdateHeaderAndRows();
@@ -951,7 +1042,22 @@ public partial class MainWindow : Window
     }
     private void ReleaseActiveBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_activeSessionKey != null) ReleaseSession(_activeSessionKey);
+        if (_activeSessionKey != null) _ = ReleaseAndRefreshQuotaAsync(_activeSessionKey);
+    }
+
+    private async Task ReleaseAndRefreshQuotaAsync(string email)
+    {
+        var s = _pool.Get(email);
+        if (s != null && !s.IsBlank)
+        {
+            try { await s.AutoPersistAsync(); } catch { }
+            ReleaseSession(email, persist: false);
+            await RefreshSingleQuotaSilentlyAsync(email);
+        }
+        else
+        {
+            ReleaseSession(email);
+        }
     }
 
     // 侧栏事件
