@@ -105,7 +105,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         var ver = Assembly.GetExecutingAssembly().GetName().Version;
-        var verText = ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "2.0.13";
+        var verText = ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "2.0.14";
         Title = $"上号器 v{verText}";
         AppTitleText.Text = $"上号器 v{verText}";
         AccountListControl.ItemsSource = _rows;
@@ -120,6 +120,7 @@ public partial class MainWindow : Window
             UpdateHeaderAndRows();
         };
 
+        _sourceFilter = LoadSavedSourceFilter();
         Loaded += (_, _) => LoadAll();
         Closing += (_, _) => _pool.ReleaseAll(persist: true);
     }
@@ -206,9 +207,10 @@ public partial class MainWindow : Window
             options.Add(new SourceOption(SourceNoneKey, $"无来源 ({noneCount})"));
         }
 
-        if (_sourceFilter != null && options.All(o => o.Key != _sourceFilter))
+        if (_accounts.Count > 0 && _sourceFilter != null && options.All(o => o.Key != _sourceFilter))
         {
             _sourceFilter = null;
+            SaveSourceFilter(null);
         }
 
         _updatingSourceFilter = true;
@@ -229,7 +231,38 @@ public partial class MainWindow : Window
         if (_updatingSourceFilter) return;
         var key = SourceFilterCombo.SelectedValue as string;
         _sourceFilter = (string.IsNullOrEmpty(key) || key == SourceAllKey) ? null : key;
+        SaveSourceFilter(_sourceFilter);
         UpdateHeaderAndRows();
+    }
+
+    private static string UiStateFile => Path.Combine(AppPaths.DataDir, "ui_state.json");
+
+    private static string? LoadSavedSourceFilter()
+    {
+        try
+        {
+            if (!File.Exists(UiStateFile)) return null;
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(UiStateFile));
+            if (doc.RootElement.TryGetProperty("sourceFilter", out var prop) &&
+                prop.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                var v = (prop.GetString() ?? "").Trim();
+                return v.Length == 0 ? null : v;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static void SaveSourceFilter(string? value)
+    {
+        try
+        {
+            AppPaths.EnsureDataDir();
+            var obj = new Dictionary<string, string?> { ["sourceFilter"] = value };
+            File.WriteAllText(UiStateFile, System.Text.Json.JsonSerializer.Serialize(obj));
+        }
+        catch { }
     }
 
     private void UpdateHeaderAndRows()
